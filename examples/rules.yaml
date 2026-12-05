@@ -1,0 +1,134 @@
+# Alert rules. A condition must hold for `for` and be seen `min_failures` times in a row before it
+# fires. Units only change how values are shown: percent, bytes, count, ms, seconds, ratio, status.
+rules:
+  # ECS services
+  - name: api_cpu_high
+    title: API CPU high
+    type: cloudwatch
+    namespace: AWS/ECS
+    metric: CPUUtilization
+    dimensions: { ClusterName: acme-prod, ServiceName: api }
+    operator: ">"
+    threshold: 85
+    for: 5m
+    severity: urgent
+    unit: percent
+    description: Sustained CPU on the API service. Check the deploy and the autoscaling ceiling.
+    runbook: https://wiki.example.com/runbooks/api-cpu
+
+  - name: api_memory_high
+    title: API memory high
+    type: cloudwatch
+    namespace: AWS/ECS
+    metric: MemoryUtilization
+    dimensions: { ClusterName: acme-prod, ServiceName: api }
+    operator: ">"
+    threshold: 85
+    for: 5m
+    severity: warning
+    unit: percent
+
+  - name: api_no_running_tasks
+    title: API has no running tasks
+    type: cloudwatch
+    namespace: ECS/ContainerInsights
+    metric: RunningTaskCount
+    dimensions: { ClusterName: acme-prod, ServiceName: api }
+    operator: "<"
+    threshold: 1
+    for: 2m
+    missing_data: breaching   # a service with no tasks can stop reporting at all
+    severity: urgent
+    unit: count
+
+  # Load balancer
+  - name: alb_target_5xx
+    title: 5xx from targets
+    type: cloudwatch
+    namespace: AWS/ApplicationELB
+    metric: HTTPCode_Target_5XX_Count
+    statistic: Sum
+    dimensions: { LoadBalancer: app/acme-prod/0123456789abcdef }
+    subject: acme-prod ALB
+    operator: ">"
+    threshold: 10
+    for: 2m
+    severity: urgent
+    unit: count
+
+  - name: alb_latency_p99
+    title: p99 latency high
+    type: cloudwatch
+    namespace: AWS/ApplicationELB
+    metric: TargetResponseTime
+    statistic: p99
+    dimensions: { LoadBalancer: app/acme-prod/0123456789abcdef }
+    subject: acme-prod ALB
+    operator: ">"
+    threshold: 2
+    for: 10m
+    severity: warning
+    unit: seconds
+
+  # Database
+  - name: db_free_storage_low
+    title: Database storage low
+    type: cloudwatch
+    namespace: AWS/RDS
+    metric: FreeStorageSpace
+    dimensions: { DBInstanceIdentifier: acme-prod }
+    operator: "<"
+    threshold: 10737418240   # 10 GiB
+    for: 5m
+    severity: urgent
+    unit: bytes
+
+  # Queues: a dead-letter queue alerts once, then stays quiet until it is emptied.
+  - name: jobs_dlq_not_empty
+    title: Messages in the jobs dead-letter queue
+    type: cloudwatch
+    namespace: AWS/SQS
+    metric: ApproximateNumberOfMessagesVisible
+    statistic: Maximum
+    dimensions: { QueueName: acme-jobs-dlq }
+    operator: ">"
+    threshold: 0
+    severity: warning
+    unit: count
+    once: true
+
+  - name: jobs_queue_age
+    title: Oldest job waiting too long
+    type: cloudwatch
+    namespace: AWS/SQS
+    metric: ApproximateAgeOfOldestMessage
+    statistic: Maximum
+    dimensions: { QueueName: acme-jobs }
+    operator: ">"
+    threshold: 900
+    for: 5m
+    severity: warning
+    unit: seconds
+
+  # Email reputation: SES pauses sending above 10% bounces.
+  - name: ses_bounce_rate
+    title: Email bounce rate high
+    type: cloudwatch
+    namespace: AWS/SES
+    metric: Reputation.BounceRate
+    subject: SES
+    operator: ">"
+    threshold: 0.05
+    for: 10m
+    severity: urgent
+    unit: ratio
+
+  # HTTP probes: every target in config.yaml, or the ones listed.
+  - name: endpoint_down
+    title: Endpoint down
+    type: healthcheck
+    operator: "!="
+    threshold: 1
+    min_failures: 3   # three failed probes in a row, so one network blip doesn't page anyone
+    severity: urgent
+    description: The health endpoint didn't answer 2xx. Check the service's tasks and the load balancer.

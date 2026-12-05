@@ -1,0 +1,31 @@
+# Service settings. Secrets are not here: SLACK_WEBHOOK_URL (and optionally
+# SLACK_WEBHOOK_URL_URGENT) come from the environment, AWS credentials from the task role.
+region: eu-west-1
+interval: 1m              # one CloudWatch call and one round of probes per minute
+state_file: /data/alerts.json
+renotify_every: 1h        # an alert that is still firing is repeated this often (unless once: true)
+group_by: [severity]      # alerts firing in the same cycle with the same severity share one message
+notify_resolved: true
+
+healthchecks:
+  timeout: 10s
+  user_agent: acme-alerter
+  targets:
+    - name: web
+      url: https://app.example.com/healthz
+    - name: api
+      url: https://api.example.com/healthz
+
+slack:
+  enabled: true
+  rate_per_second: 1
+  footer: acme production
+
+email:
+  enabled: true
+  from: alerts@example.com
+  to: [oncall@example.com]
+
+cloudwatch:
+  lookback: 10m
+  period: 1m
